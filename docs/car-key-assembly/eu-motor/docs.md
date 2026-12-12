@@ -230,7 +230,7 @@ ros2 topic echo /eu_can/status std_msgs/msg/String
 {"command":"disable_release_brake"}
 ```
 
-`position` 可以是 JSON 整数或字符串，最终按字符串键查询 INI。例如 `0` 和 `"1"` 均查找 `[positions]` 中的 `2=...`。
+`position` 可以是 JSON 整数或字符串，最终按字符串键查询 INI。例如 `0` 查找 `[positions]` 中的 `0=...`，`"1"` 查找 `1=...`。
 
 `pulse` 必须是 JSON 整数，不查询 `[positions]`，并且必须位于 `min_position` 和 `max_position` 之间。字符串 `"45000"` 会被拒绝，以避免模糊的协议输入。
 

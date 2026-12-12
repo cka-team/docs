@@ -1,231 +1,84 @@
-# Car_Key_Assembly
+# Car Key Assembly
 
-资源节点的 ROS 接口见 [接口文档](gateway/ros.md)，局域网 HTTP 调用见 [FastAPI 调用文档](gateway/fastapi.md)。
+Car Key Assembly 是面向汽车钥匙组装场景的 ROS 2 工作空间。项目将 Rokae、Realman 机械臂及其末端执行器、触觉传感器、USB/RealSense 相机和 EU 电机封装为 ROS 服务、Action 和话题，并提供可从其他主机调用的 HTTP 网关和数据采集工具。实际可用资源取决于连接的设备和配置。
 
-## quick start
+设备接口及参数见 [ROS 接口文档](gateway/ros.md)，HTTP 调用见 [FastAPI 接口文档](gateway/fastapi.md)。
 
-1. clone 仓库
+## 环境与构建
 
-```
-cd /your-path
-git clone git@github.com:cka-team/car_key_assembly_ws.git
+以 Ubuntu 22.04、ROS 2 Humble 为例，安装 ROS、colcon 和 rosdep 后获取代码：
+
+```bash
+git clone --recursive git@github.com:cka-team/car_key_assembly_ws.git
 cd car_key_assembly_ws
-
-# 拉取子模块
-git submodule update --init --recursive
+source /opt/ros/humble/setup.bash
+rosdep install --from-paths src --ignore-src -r -y
 ```
 
-注：`your-path` 是你自己的路径
+如果已克隆但缺少 `assembly_interfaces`，执行 `git submodule update --init --recursive`。按需要使用的设备安装其依赖：
 
-2. 安装驱动
+| 资源 | 额外依赖或准备 |
+| --- | --- |
+| Rokae 机械臂 | SDK 位于 `src/sdk/rokae_sdk/Release/linux`，需使用与 Python 版本和机器架构匹配的动态库，并将工作空间的 `src` 加入 `PYTHONPATH`。 |
+| Realman 机械臂 | 安装厂商 Python SDK `Robotic_Arm`。 |
+| 吸盘、MX 触觉传感器 | 安装 `pyserial`，并确认串口设备路径及访问权限。 |
+| Tashan 触觉传感器 | 按 `src/sdk/CH341PAR_LINUX/README.md` 中的说明安装驱动。 |
+| RealSense 相机 | 安装 `pyrealsense2` 并确认设备可访问。 |
+| HTTP 网关 | 安装 `fastapi`、`uvicorn`、`wsproto`。 |
+| EU 电机 | 需要 CAN 设备和厂商库依赖；构建及 CAN 配置见 `src/eu_can_ros2/README.md`。 |
 
-- rokae 驱动安装 
-
-**rokae_sdk sdk 包路径配置**
-
-```
-vim ~/.bashrc
-
-# 写入
-export PYTHONPATH=$PYTHONPATH:/your-path/car_key_assembly_ws/src
-```
-
-- realman 驱动安装
-
-直接安装官方 python 开发包
-
-```
-pip install Robotic_Arm
-```
-
-- tashan 传感器
-
-详细阅读 `CH31PAR_LINUX` 文件夹中 README 文件
-
-3. 编译 interfaces 包
-
-```
-cd /your-path/car_key_assembly_ws
-colcon build --packages-select assembly_interfaces
-```
-
-测试
-```
-ros2 interface show assembly_interfaces/srv/State
-```
-
-4. 编译 resources 包 
-
-```
-colcon build --packages-select assembly_resources --symlink-install
-
-# 详细教程看 eu_can_ros2 包
-colcon build --packages-select eu_can_ros2 --symlink-install
-```
-
-5. 配置启动参数
-
-机械臂启动参数说明
-
-| param | 默认值 | 说明 |
-|------|-----------|------|
-| `robot_ip`     | `192.168.2.160` | 机械臂 IP, 左臂 `.160`, 右臂 `.161`  |
-| `end_effector` | `gripper` | 末端执行器类型：`gripper`、`suction` 或 `portable_suction` |
-| `slave_addr`   | `1` | 夹爪 Modbus 从站地址, 用以区分两个夹爪，1 为 tashan, 2 为mx |
-| `suction_port` | `/dev/ttyUSB0` | 吸盘串口设备路径 |
-
-传感器启动配置参数
-
-| param | 默认值 | 说明 |
-|------|-----------|------|
-| `sensor_type` | `tashan` | 传感器类型 `mx` 或者 `tashan` |
-| `ports` | `['2,0x36', '2,0x6d', '3,0x36', '3,0x6d']` | 串口列表, tashan 和 mx 传值不同，mx 传值`['/dev/ttyUSB0', '/dev/ttyUSB1', '/dev/ttyUSB2', '/dev/ttyUSB3',]` |
-| `publish_hz`   | `50` | topic 发布频率 |
-
-测试接口
-```
-# 窗口1
-ros2 launch assembly_resources resources.launch.py
-
-# 窗口2 任选一挑执行
-ros2 service call /arm_l/l/get_state assembly_interfaces/srv/State "{type: 'robot_status'}"
-ros2 service call /arm_l/l/get_state assembly_interfaces/srv/State "{type: 'gripper_status'}"
-```
-
-~~6. 启动坐标系关系节点~~
-
-```
-ros2 launch assembly_resources frames.launch.py
-```
-
-## package
-
-```
-car_key_assembly_ws/
-├── log/
-└── src/
-    ├── assembly_interfaces/          # 自定义 ROS 2 接口（不变）
-    │
-    ├── assembly_resources/           # 资源节点包（Python）
-    │   ├── assembly_resources/
-    │   │   ├── __init__.py
-    │   │   ├── arm_node.py           # 机械臂资源节点（封装珞石SDK）
-    │   │   ├── camera_node.py        # 相机资源节点
-    │   │   ├── gripper_node.py       # 气爪/IO资源节点
-    │   │   └── utils.py              # 通用功能
-    │   └── launch/
-    │
-    └── assembly_process/             # 工序 + 编排 + 资源客户端
-        ├── assembly_process/
-        │   ├── __init__.py
-        │   ├── step_base.py          # 工序基类
-        │   ├── steps/                # 具体工序实现
-        │   │   ├── __init__.py
-        │   │   ├── home.py
-        │   │   ├── force_assembly.py
-        │   │   └── visual_locate.py
-        │   ├── orchestrator.py       # 编排器（主逻辑）
-        │   └── main.py               # 入口：启动编排器
-        └── launch/
-```
-
-## 架构
-
-```
-┌───────────────────────────────────────────────────┐
-│          编排层 (Orchestrator)                     │
-│  - 加载工序配方                                   │
-│  - 顺序调用工序 execute()                         │
-│  - 处理失败 (重试/报警)                           │
-└─────────────────┬─────────────────────────────────┘
-                  │ 调用工序对象
-┌─────────────────▼─────────────────────────────────┐
-│             工序层 (Process Steps)                 │
-│  - 每个工序实现统一接口                           │
-│  - execute() 中: 申请资源 -> 业务逻辑 -> 释放资源   │
-│  - 不直接操作硬件，只通过通信层调用资源接口         │
-└─────────────────┬─────────────────────────────────┘
-                  │ 通过 ROS 2 客户端调用
-┌─────────────────▼─────────────────────────────────┐
-│         通信中间件层 (ROS 2)                       │
-│  - Service, Action, Topic                         │
-│  - 仅作数据通路，不包含业务逻辑                    │
-└──┬─────────┬─────────┬─────────┬─────────────────┘
-   │         │         │         │
-┌──▼───┐ ┌──▼───┐ ┌───▼──┐ ┌───▼──────┐
-│Arm A │ │Arm B │ │Camera│ │ForceSensor│
-│资源  │ │资源  │ │资源  │ │资源      │
-│节点  │ │节点  │ │节点  │ │节点      │
-└──────┘ └──────┘ └──────┘ └──────────┘
- (SDK直控) (SDK直控)  (驱动)    (驱动)
-```
-
-## node
-
-资源节点，是指所有可以共享的资源，比如机械臂、相机、传感器、夹爪
-
-## step 
-
-操作工序，是指每个子任务的完整步骤，例如上料，包括来料、取料、放料完整步骤
-
-## 多机通信
-
-```
-vim ~/.bashrc
-
-export ROS_DOMAIN_ID=7
-export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
-export ROS_LOCALHOST_ONLY=0
-```
-
-## faq
-
-### action 和 srv 怎么选
-
-- 倾向于**同步**操作选 srv
-- 倾向于**异步**操作选 action
-
-### 左右臂区分
-
-左臂 IP 192.168.2.160
-
-右臂 IP 192.168.2.161
-
-### tashan 传感器无法识别
-
-大概率 ch341 驱动掉了
+例如使用 Rokae 和 HTTP 网关时：
 
 ```bash
-# 查看是否存在 ID 1a86:5512 QinHeng Electronics CH341 in EPP/MEM/I2C mode, EPP/I2C adapter 字样
-lsusb
-
-# 查看是否存在 ch34x_pis.ko 驱动
-ls /dev/ch*
-
-cd /path/to/CH341PAR_LINUX/driver
-
-# 安装驱动
-sudo make install
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
+python3 -m pip install fastapi uvicorn wsproto
 ```
 
-### 话题残留问题
-
-程序全部退出，仍然有残留话题存在
+编译资源节点、网关及其 ROS 依赖：
 
 ```bash
-humble@humble-M9:~/code/car_key_assembly_ws$ ros2 topic list
-/parameter_events
-/rosout
-/sensor/tashan/sensor_data
+colcon build --symlink-install --packages-up-to assembly_resources assembly_gateway
+source install/setup.bash
 ```
 
-1. 首先保证所有设备 `ROS_DOMIN_ID` 相同
+启用 EU 电机时还需编译该包：`colcon build --symlink-install --packages-select eu_can_ros2`，之后重新执行 `source install/setup.bash`。新终端也需先 source ROS 和工作空间环境；使用 Rokae 的终端还需设置上述 `PYTHONPATH`。
 
-2. 如果节点因为崩溃或者被 `kill -9` 后发现节点残留, 执行
+## 配置与启动
 
+按现场设备修改 `src/assembly_resources/config/default.yaml`：
+
+- `defaults.arms` 选择 `left`、`right`、`both` 或 `none`；`defaults.eu_motor` 使用 `1` 启用电机、`0` 关闭。
+- `arm_l`、`arm_r` 的 `default` 选择 `profiles` 中的机械臂类型，并设置对应的 `robot_ip`、末端和工具坐标系。`dh_pgea` 只支持 Rokae，需设置 `slave_addr`；`ir_eg2` 只支持 Realman；`suction` 和 `portable_suction` 需设置 `suction_port`；`none` 不创建末端。
+- `sensors.default` 选择 `none` 或已配置的传感器 profile，检查对应的设备地址和发布频率。
+- 在 `cameras` 中为需要的相机设置 `enabled`、设备路径或 RealSense 序列号、分辨率和帧率。
+
+以下命令明确使用源码目录中的配置，修改 YAML 后无需依赖已安装配置副本是否更新：
+
+```bash
+ros2 launch assembly_resources resources.launch.py \
+  config:="$PWD/src/assembly_resources/config/default.yaml"
 ```
-ros2 daemon stop
-sudo rm -rf /dev/shm/*dds* 2>/dev/null
-rm -rf ~/.ros/*
-ros2 daemon start
+
+启动时可追加 `arms:=left`、`arm_l_type:=rokae`、`arm_r_type:=realman`、`eu_motor:=0` 或 `usb_device:=/dev/video0` 覆盖对应配置。`usb_device` 只覆盖名称为 `usb` 且已启用的 USB 相机。
+
+吸盘的 `eef_close_on_startup` 默认为 `true`，节点启动约 2 秒后会执行关闭：`suction` 暂停吸气，`portable_suction` 打开放气阀；夹爪不会因此自动闭合。启动和运动前请确认设备连接、工作空间及现场状态。
+
+## 简单使用
+
+在另一个已加载环境的终端，查询已启动左臂的状态：
+
+```bash
+ros2 service call /arm_l/l/get_state assembly_interfaces/srv/State \
+  "{type: 'robot_status'}"
 ```
+
+按配置选择 `/arm_l/l` 或 `/arm_r/r`，并检查响应的 `success` 和 `message`。其他命令、状态类型和话题见 [ROS 接口文档](gateway/ros.md)。
+
+需要通过 HTTP 访问时，在同一 ROS 域的终端启动网关：
+
+```bash
+ros2 run assembly_gateway gateway
+curl http://127.0.0.1:8000/health
+```
+
+网关默认监听 `0.0.0.0:8000`，没有内置认证；应限制可访问该端口的网络，也可通过 `--host` 和 `--port` 修改监听地址。打开 `http://127.0.0.1:8000/docs` 可查看交互式接口，具体请求格式见 [FastAPI 接口文档](gateway/fastapi.md)。
