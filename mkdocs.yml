@@ -3,12 +3,19 @@ site_url: https://cka-team.github.io/docs/
 nav:
   - 首页: index.md
   - Car Key Assembly:
+      - 项目介绍: car-key-assembly/index.md
       - Gateway:
           - ROS 资源接口: car-key-assembly/gateway/ros.md
           - FastAPI 接口: car-key-assembly/gateway/fastapi.md
       - EU 电机: car-key-assembly/eu-motor/docs.md
 theme:
-  name: mkdocs
+  name: material
+  language: zh
+  palette:
+    primary: white
+    accent: indigo
+  features:
+    - navigation.indexes
 markdown_extensions:
   - toc:
       slugify: !!python/name:markdown.extensions.toc.slugify_unicode
