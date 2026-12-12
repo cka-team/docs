@@ -1418,6 +1418,7 @@ ros2 pkg prefix compressed_image_transport
 如果报 `image_transport/compressed_sub` 不存在，而插件列表只有 `image_transport/raw_sub`，检查插件是否已在 RViz2 所在环境安装，并在加载 ROS 环境后重新启动 RViz2。
 
 USB 的 `fps` 是向设备请求的帧率，不保证实际达到该值。可用 `v4l2-ctl --device=/dev/videoN --list-formats-ext` 查看相机各分辨率和像素格式支持的帧率；当前节点还要顺序读取帧、编码 JPEG 并发布，读取和编码耗时、USB 总线以及订阅端丢帧都可能影响 `ros2 topic hz` 的测量值。可以分别检查设备支持的模式和 CPU 负载，再按需调整分辨率、帧率或 JPEG 质量。
+
 ---
 
 ## 三、其他设备控制
