@@ -57,6 +57,47 @@ ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
 
 Rokae 的 `speed` 和 `zone` 传给厂商 SDK，笛卡尔运动速度单位通常为 mm/s。Realman 将输入 `speed` 的 `0..1000` 映射为 SDK 的 `1..100%`，`zone` 必须是 `0..100` 的整数百分比；两个品牌的数值不等价。
 
+#### 运动命令示例
+
+以下示例会实际控制机械臂。点位、速度和路径仅用于展示参数格式，执行前需完成使能，并按实际工作空间、当前位姿和设备型号调整，确认整条路径可达。
+
+七轴机械臂按顺序经过两个关节点，`joints` 的多个点放在同一个字符串内；六轴机械臂每点应改为 6 个值：
+
+```bash
+ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
+  "{command: 'move_absj', \
+    param_keys: ['joints', 'speed', 'zone'], \
+    param_values: ['[0,0,0,0,0,0,0], [0.1,0,0,0,0,0,0]', '100', '0']}"
+```
+
+圆弧运动中，`aux` 是中间点，`pose` 是终点；两者都按 `[x,y,z,rx,ry,rz]` 填写。当前点、中间点和终点须能确定一条有效圆弧：
+
+```bash
+ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
+  "{command: 'move_c', \
+    param_keys: ['pose', 'aux', 'speed', 'zone'], \
+    param_values: ['[0.40,0.10,0.30,3.14,0,0]', \
+                   '[0.45,0.05,0.30,3.14,0,0]', '50', '0']}"
+```
+
+位姿增量的前三项是位置增量（米），后三项是姿态增量（度）。下面让 Z 增加 0.01 m、`rz` 增加 5°；姿态增量按欧拉角分量相加：
+
+```bash
+ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
+  "{command: 'move_l_offset_pose', \
+    param_keys: ['offset', 'speed', 'zone'], \
+    param_values: ['[0,0,0.01,0,0,5]', '50', '0']}"
+```
+
+Rokae 螺旋运动示例：终点 `pose` 后依次传入初始半径 `r0`、每弧度半径变化量 `rstep`、旋转角 `angle`、方向 `dir` 和速度 `speed`：
+
+```bash
+ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
+  "{command: 'move_sp', \
+    param_keys: ['pose', 'r0', 'rstep', 'angle', 'dir', 'speed'], \
+    param_values: ['[0.40,0.10,0.30,3.14,0,0]', '0.01', '0.005', '1', '1', '50']}"
+```
+
 其他配置与末端命令：
 
 | 命令 | 参数及作用 | 支持情况 |
@@ -75,6 +116,26 @@ Rokae 的 `speed` 和 `zone` 传给厂商 SDK，笛卡尔运动速度单位通�
 | `suction_jog` | 无参数；吸盘点动 | `suction`、`portable_suction` |
 
 吸盘的 `eef_close` 对 `suction` 是暂停吸气，对 `portable_suction` 是打开放气阀。
+
+#### 工具坐标系和夹爪示例
+
+设置 Rokae 自定义工具坐标系：`ref` 为参考坐标系位姿，`end` 为末端坐标系位姿，`load_mass` 为负载质量。下例的末端 Z 偏移为 0.12 m、负载为 0.5 kg；使用时应替换为实际标定值，`tool_name` 不会持久化到控制器。
+
+```bash
+ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
+  "{command: 'set_custome_toolset', \
+    param_keys: ['tool_name', 'ref', 'end', 'load_mass'], \
+    param_values: ['tool_1', '[0,0,0,0,0,0]', '[0,0,0.12,0,0,0]', '0.5']}"
+```
+
+让 DH PGEA 夹爪以力度 `30`、速度 `50` 移动到位置 `500`：
+
+```bash
+ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
+  "{command: 'gripper_move', \
+    param_keys: ['trq', 'position', 'speed'], \
+    param_values: ['30', '500', '50']}"
+```
 
 ### 停止
 
@@ -108,6 +169,13 @@ ros2 service call /arm_l/l/stop assembly_interfaces/srv/Execute \
 
 `<arm>/execute_action` 使用 `assembly_interfaces/action/Execute`。Goal 与同步 `Execute` 请求相同；Result 包含 `success`、`message`、`result_keys`、`result_values`、`error_code`；Feedback 包含 `status`、`progress`、`feedback_keys`、`feedback_values`。当前注册的三个力控命令仅 Rokae 实现，Realman 不支持。
 
+力控前应完成机械臂使能、工具坐标系和负载配置，并在机械臂静止时校准力传感器：
+
+```bash
+ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
+  "{command: 'calibrate_force_sensor'}"
+```
+
 ```bash
 # 示例数值需按设备、工具和现场任务调整；执行会启动力控
 ros2 action send_goal --feedback /arm_l/l/execute_action \
@@ -116,6 +184,8 @@ ros2 action send_goal --feedback /arm_l/l/execute_action \
 ```
 
 三个命令都支持 `toolset`（`tool0` 或 `tool_eef`，默认 `tool_eef`）和 `run_timeout`（秒，默认 `60`）。持续模式下，到时停止并返回 `error_code=-3`；设为 `0` 则持续到取消或停止。取消请求被接受不代表设备已停稳，需继续确认 Action 结果和设备状态。`tool_eef` 需要在该臂的配置中正确设置工具参数。
+
+使用 ROS 2 Humble 的 `ros2 action send_goal` 时，Goal 接受后可在该终端按 `Ctrl+C` 发送取消请求；继续等待结果并确认设备状态。发送端退出或网络中断不等于设备已停止。
 
 #### `fc_cartesian_control`
 
@@ -131,6 +201,18 @@ ros2 action send_goal --feedback /arm_l/l/execute_action \
 | `condition_timeout` | `20` | 条件等待超时，范围 `1..600` 秒 |
 
 条件模式使用 `condition_timeout`，不使用 `run_timeout`；条件满足或等待到时都可能正常结束，不能仅凭 `success` 判断是否触及力阈值。
+
+以下是条件模式示例：使用 `tool_eef` 的工具坐标系，期望 Z 方向力为 4 N；X、Y、Z 任一方向的力超出 `force_range` 时停止等待，最长等待 20 秒。数值仅用于说明格式，需根据工具、接触方向和任务调整。
+
+```bash
+ros2 action send_goal --feedback /arm_l/l/execute_action \
+  assembly_interfaces/action/Execute \
+  "{command: 'fc_cartesian_control', \
+    param_keys: ['toolset', 'frame_type', 'control_type', 'stiffness', 'desired_force', \
+                 'enable_condition', 'force_range', 'is_inside', 'condition_timeout'], \
+    param_values: ['tool_eef', 'tool', '1', '[1000,1000,500,500,500,500]', '[0,0,4,0,0,0]', \
+                   '1', '[-20,20,-20,20,-8,8]', '1', '20']}"
+```
 
 #### `fc_overlay_search`
 
@@ -150,6 +232,29 @@ ros2 action send_goal --feedback /arm_l/l/execute_action \
 
 幅值、频率、偏置须非负；`phase` 和 `phase_diff` 的范围为 `0..π`。搜索位移执行完成后，搜索仍持续运行，直到取消或超时。
 
+正弦搜索示例：沿 Z 方向搜索，频率 1 Hz、相位约为 π/2，持续模式的运行时限为 10 秒：
+
+```bash
+ros2 action send_goal --feedback /arm_l/l/execute_action \
+  assembly_interfaces/action/Execute \
+  "{command: 'fc_overlay_search', \
+    param_keys: ['mode', 'toolset', 'line_dir', 'amplitude', 'frequency', 'phase', 'bias', 'run_timeout'], \
+    param_values: ['sine', 'tool_eef', '2', '1', '1', '1.5708', '0', '10']}"
+```
+
+莉萨如搜索并叠加位移：`plane=0` 表示 XY 搜索平面；`move_frame=tool` 表示位移相对工具坐标系，下例沿工具 Z 正方向叠加 0.005 m。搜索与位移的参数应按实际工具和工件调整。
+
+```bash
+ros2 action send_goal --feedback /arm_l/l/execute_action \
+  assembly_interfaces/action/Execute \
+  "{command: 'fc_overlay_search', \
+    param_keys: ['mode', 'toolset', 'plane', 'amplitude_one', 'frequency_one', \
+                 'amplitude_two', 'frequency_two', 'phase_diff', 'move_offset', \
+                 'move_frame', 'move_speed', 'move_zone', 'run_timeout'], \
+    param_values: ['lissajous', 'tool_eef', '0', '1', '1', '2', '2', '0', \
+                   '[0,0,0.005,0,0,0]', 'tool', '20', '0', '10']}"
+```
+
 #### `fc_force_move` 及叠加位移
 
 `fc_force_move` 必须提供 `stiffness`、`desired_force` 和 `move_offset`，其中前两项与 `fc_cartesian_control` 相同。`control_type=1`；`frame_type=world`，也可传 `base`、`flange`、`tool` 或 `wobj`。
@@ -164,6 +269,18 @@ ros2 action send_goal --feedback /arm_l/l/execute_action \
 | `move_elbow_deg` | 不指定 | 可选肘部角度，单位度 |
 
 位移结束后力控仍会保持到取消或超时；Result 可能包含 `move_before`、`move_target`、`move_after`、`move_delta_mm` 等遥测，实际行程受力平衡影响。
+
+力控叠加位移示例：在工具坐标系设置期望力，并沿工具 Z 正方向给出 0.005 m 的位移目标；`move_speed` 和 `move_zone` 控制这段位移，`run_timeout=10` 设置持续模式的时限。
+
+```bash
+ros2 action send_goal --feedback /arm_l/l/execute_action \
+  assembly_interfaces/action/Execute \
+  "{command: 'fc_force_move', \
+    param_keys: ['toolset', 'frame_type', 'stiffness', 'desired_force', 'move_offset', \
+                 'move_frame', 'move_speed', 'move_zone', 'run_timeout'], \
+    param_values: ['tool_eef', 'tool', '[1000,1000,500,500,500,500]', '[0,0,5,0,0,0]', \
+                   '[0,0,0.005,0,0,0]', 'tool', '20', '0', '10']}"
+```
 
 ### 观测 Topic
 

@@ -2,7 +2,7 @@
 
 Car Key Assembly 是面向汽车钥匙组装场景的 ROS 2 工作空间。项目将 Rokae、Realman 机械臂及其末端执行器、触觉传感器、USB/RealSense 相机和 EU 电机封装为 ROS 服务、Action 和话题，并提供可从其他主机调用的 HTTP 网关和数据采集工具。实际可用资源取决于连接的设备和配置。
 
-设备接口及参数见 [ROS 接口文档](gateway/ros.md)，HTTP 调用见 [FastAPI 接口文档](gateway/fastapi.md)。
+设备接口及参数见 [ROS 接口文档](gateway/ros.md)，HTTP 调用见 [FastAPI 接口文档](gateway/fastapi.md)，项目变化见 [Changelog](changelog.md)。
 
 ## 环境与构建
 

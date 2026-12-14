@@ -4,6 +4,7 @@ nav:
   - 首页: index.md
   - Car Key Assembly:
       - 项目介绍: car-key-assembly/index.md
+      - Changelog: car-key-assembly/changelog.md
       - Gateway:
           - ROS 资源接口: car-key-assembly/gateway/ros.md
           - FastAPI 接口: car-key-assembly/gateway/fastapi.md

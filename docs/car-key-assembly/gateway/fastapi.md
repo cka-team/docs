@@ -37,6 +37,18 @@ curl -X POST 'http://127.0.0.1:8000/service?timeout=5' \
 
 响应是 ROS 服务响应的 JSON 表示。HTTP 200 只表示收到响应，仍需检查 ROS 的 `success`、`message` 等字段。机械臂 `execute` 的请求示例为 `{"command":"enable","param_keys":[],"param_values":[]}`，参数值仍是字符串数组。停止命令使用独立的 `<arm>/stop` 服务。
 
+带多个运动参数的请求示例如下：`pose` 为圆弧终点，`aux` 为中间点，分别作为**字符串**放入 `param_values`，其顺序须与 `param_keys` 对应。该请求会控制机械臂运动，点位和速度需按现场调整。
+
+```bash
+curl -X POST 'http://127.0.0.1:8000/service?timeout=30' \
+  -H 'Content-Type: application/json' \
+  -d '{"service":"/arm_l/l/execute",
+       "request":{"command":"move_c",
+                  "param_keys":["pose","aux","speed","zone"],
+                  "param_values":["[0.40,0.10,0.30,3.14,0,0]",
+                                  "[0.45,0.05,0.30,3.14,0,0]","50","0"]}}'
+```
+
 服务响应超时不会撤销已发送的 ROS 请求；重试前应检查设备状态，避免重复执行。
 
 ## 接收 Topic
@@ -166,10 +178,33 @@ curl -X POST 'http://127.0.0.1:8000/v1/actions/send_goal' \
                "param_values":["[1000,1000,500,500,500,500]","[0,0,5,0,0,0]","10"]}}'
 ```
 
+参数较多时同样将 ROS Goal 填入 `goal`。例如，下面的条件力控在工具坐标系下设置期望力，等待力超出指定范围或等待 20 秒后结束。请求中的 `timeout` 为服务发现时限，`condition_timeout` 才是力条件的等待时限；执行前需按现场调整力、刚度和阈值。
+
+```bash
+curl -X POST 'http://127.0.0.1:8000/v1/actions/send_goal' \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"/arm_l/l/execute_action",
+       "action_type":"assembly_interfaces/action/Execute", "timeout":10,
+       "goal":{"command":"fc_cartesian_control",
+               "param_keys":["toolset","frame_type","control_type","stiffness","desired_force",
+                             "enable_condition","force_range","is_inside","condition_timeout"],
+               "param_values":["tool_eef","tool","1","[1000,1000,500,500,500,500]","[0,0,4,0,0,0]",
+                               "1","[-20,20,-20,20,-8,8]","1","20"]}}'
+```
+
 HTTP 202 表示 Goal 已提交，返回记录包含 `id`、`action`、`action_type`、`state`、`feedback`、`result` 和 `cancel`。将返回的 `id` 填入以下路径：
 
 - `GET /v1/actions/{id}`：查询最新状态、反馈和结果。常见状态有 `pending`、`accepted`、`executing`、`canceling`、`succeeded`、`canceled`、`aborted`、`rejected`。
 - `POST /v1/actions/{id}/cancel`：提交取消，返回 202 表示请求已提交；继续查询 `cancel`、`state` 和 `result` 以确认最终结果。Goal 尚未确认接受或已经完成时返回 409。
+
+例如，将提交 Goal 返回的 `id` 填入 `ACTION_ID`，查询、取消并再次查询：
+
+```bash
+ACTION_ID='替换为返回的 id'
+curl "http://127.0.0.1:8000/v1/actions/$ACTION_ID"
+curl -X POST "http://127.0.0.1:8000/v1/actions/$ACTION_ID/cancel"
+curl "http://127.0.0.1:8000/v1/actions/$ACTION_ID"
+```
 
 记录只保存在网关进程中，重启后无法查询旧 ID；最多保留 128 条，满时优先清除已完成记录。力控运行时限和具体参数由 Goal 传入，见 [ROS 力控接口](ros.md)。
 
