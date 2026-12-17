@@ -37,6 +37,16 @@ curl -X POST 'http://127.0.0.1:8000/service?timeout=5' \
 
 响应是 ROS 服务响应的 JSON 表示。HTTP 200 只表示收到响应，仍需检查 ROS 的 `success`、`message` 等字段。机械臂 `execute` 的请求示例为 `{"command":"enable","param_keys":[],"param_values":[]}`，参数值仍是字符串数组。停止命令使用独立的 `<arm>/stop` 服务。
 
+末端使用独立的 `<arm>/eef/execute` 服务，可与机械臂运动请求并发。例如打开左臂末端：
+
+```bash
+curl -X POST 'http://127.0.0.1:8000/service?timeout=30' \
+  -H 'Content-Type: application/json' \
+  -d '{"service":"/arm_l/l/eef/execute","request":{"command":"eef_open"}}'
+```
+
+支持 `eef_open`、`eef_close`、`gripper_move` 和 `suction_jog`；参数与 [ROS 末端命令](ros.md)相同。实际并发能力取决于设备和厂商 SDK。
+
 带多个运动参数的请求示例如下：`pose` 为圆弧终点，`aux` 为中间点，分别作为**字符串**放入 `param_values`，其顺序须与 `param_keys` 对应。该请求会控制机械臂运动，点位和速度需按现场调整。
 
 ```bash

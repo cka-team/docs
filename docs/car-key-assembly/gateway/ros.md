@@ -9,6 +9,7 @@
 | 接口 | 类型 | 用途 |
 | --- | --- | --- |
 | `<arm>/execute` | `assembly_interfaces/srv/Execute` | 同步执行运动、配置和末端命令 |
+| `<arm>/eef/execute` | `assembly_interfaces/srv/Execute` | 独立执行末端命令，可与机械臂运动并发 |
 | `<arm>/stop` | `assembly_interfaces/srv/Execute` | 独立处理停止和软件急停 |
 | `<arm>/get_state` | `assembly_interfaces/srv/State` | 按类型查询机械臂或末端状态 |
 | `<arm>/execute_action` | `assembly_interfaces/action/Execute` | 执行可取消的力控任务 |
@@ -31,6 +32,13 @@ ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
 ### 同步命令
 
 下表列出 `<arm>/execute` 的 `command` 和 `param_keys`。未标明默认值的参数为必填。关节角为弧度；位姿 `pose`/`aux` 为 `[x,y,z,rx,ry,rz]`，前三项单位米、后三项弧度。数组通过字符串传入，如 `'[0.1,0.2,0.3,0,0,0]'`。
+
+`eef_open`、`eef_close`、`gripper_move` 和 `suction_jog` 也可以用 `<arm>/eef/execute` 调用，参数和返回值相同；原接口继续可用。两个入口的末端命令会依次执行。末端状态仍通过 `<arm>/get_state` 查询。实际并发能力还取决于设备和厂商 SDK。
+
+```bash
+ros2 service call /arm_l/l/eef/execute assembly_interfaces/srv/Execute \
+  "{command: 'eef_open'}"
+```
 
 | 命令 | 参数及作用 | 支持情况 |
 | --- | --- | --- |
