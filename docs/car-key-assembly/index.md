@@ -37,17 +37,33 @@ export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 
 ## 配置与启动
 
-修改 [设备配置](src/assembly_resources/config/default.yaml)，选择机械臂、传感器和相机，并设置设备地址。`defaults.eu_motor` 设为 `1` 启用 EU 电机，设为 `0` 关闭；电机位置和 CAN 参数在 [motor_positions.ini](src/eu_can_ros2/config/motor_positions.ini) 中配置。
+首次启动时，程序会将 [配置模板](src/assembly_resources/config/default.yaml) 复制到项目根目录的 `.config/assembly_resources.yaml`。在该文件中设置设备地址，并选择需要启动的设备，例如：
 
-在工作空间根目录启动：
+如需在首次启动前配置设备，可先在项目根目录执行：
 
 ```bash
-source /opt/ros/humble/setup.bash
-source install/setup.bash
-ros2 launch assembly_resources resources.launch.py config:="$PWD/src/assembly_resources/config/default.yaml"
+mkdir -p .config && cp -n src/assembly_resources/config/default.yaml .config/assembly_resources.yaml
 ```
 
-可追加 `arms:=left` 或 `eu_motor:=0` 等参数临时覆盖配置。启动前确认设备连接和现场状态：EU 电机默认连接后自动使能并松开抱闸，吸盘也可能在启动后动作。
+```yaml
+defaults:
+  arms: [arm_l]        # 启动左臂
+  cameras: [usb, rs]   # 启动两个相机
+  sensors: []          # 不启动传感器
+  eu_motor: 0          # 0 关闭，1 启动
+
+arms:
+  arm_l: realman_1     # 左臂使用的设备名称
+  arm_r: rokae_1       # 右臂使用的设备名称
+```
+
+rs 序列号可通过以下代码查询
+```bash
+python3 -c "import pyrealsense2 as rs; ctx = rs.context(); [print(d.get_info(rs.camera_info.serial
+_number)) for d in ctx.query_devices()]"
+```
+
+在工作空间根目录使用 `bash ./start.sh` 启动，或通过 `config:=/绝对路径/config.yaml` 指定其他配置文件。启动前确认设备连接和现场状态：EU 电机默认连接后自动使能并松开抱闸，吸盘也可能在启动后动作。
 
 ## 使用
 
