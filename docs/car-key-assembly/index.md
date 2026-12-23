@@ -65,15 +65,24 @@ _number)) for d in ctx.query_devices()]"
 
 在工作空间根目录使用 `bash ./start.sh` 启动，或通过 `config:=/绝对路径/config.yaml` 指定其他配置文件。启动前确认设备连接和现场状态：EU 电机默认连接后自动使能并松开抱闸，吸盘也可能在启动后动作。
 
-## 使用
+## gateway 使用
 
-在另一个已加载 ROS 和工作空间环境的终端启动 HTTP 网关：
+如果想启动 fastapi 接口，在另一个已加载 ROS 和工作空间环境的终端启动 HTTP 网关：
 
 ```bash
 ros2 run assembly_gateway gateway
 ```
 
 访问 `http://127.0.0.1:8000/docs` 查看接口。网关默认监听 `0.0.0.0:8000` 且没有内置认证，请限制端口的网络访问。
+
+## faq
+
+- webrtc 推流画面 firefox 加载失败
+
+  1. 在 Firefox 地址栏打开 about:config。
+  2. 搜索 media.peerconnection.ice.obfuscate_host_addresses。
+  3. 如果当前值为 true，暂时改为 false。
+  4. 刷新相机网页，查看两个画面是否出现。
 
 - [ROS 接口](gateway/ros.md)
 - [HTTP 接口](gateway/fastapi.md)
