@@ -88,12 +88,12 @@ curl -X POST 'http://127.0.0.1:8000/v1/topics/read' \
 `POST /v1/topics/read/binary` 接受相同参数，另可传 `field`（默认 `data`），返回该顶层字节数组的原始内容，类型为 `application/octet-stream`。响应头 `X-Gateway-Age-Ms`、`X-Gateway-Received-Unix` 提供缓存信息；不包含 ROS 消息的其他字段。
 
 ```bash
-# 保存一帧相机 JPEG，具体话题名以实际配置为准
+# 保存一帧 RealSense 深度图（depth_transport: png）
 curl -X POST 'http://127.0.0.1:8000/v1/topics/read/binary' \
   -H 'Content-Type: application/json' \
-  -d '{"topic":"/camera/usb/color/image_raw/compressed",
+  -d '{"topic":"/camera/rs/depth/image_raw/compressed",
        "message_type":"sensor_msgs/msg/CompressedImage","timeout":5,"max_age":0.5}' \
-  -o frame.jpg
+  -o depth.png
 ```
 
 ### SSE 持续接收
@@ -118,7 +118,7 @@ curl -N -X POST 'http://127.0.0.1:8000/v1/topics/stream' \
 | 机械臂观测 | `/arm_l/l/observation` | `assembly_interfaces/msg/Observation` | `reliable` |
 | 触觉传感器 | `/sensor/tashan/sensor_data` | `assembly_interfaces/msg/Sensor` | `reliable` |
 | EU 电机状态 | `/eu_can/status` | `std_msgs/msg/String` | `reliable` |
-| 相机彩色图 | `/camera/usb/color/image_raw/compressed` | `sensor_msgs/msg/CompressedImage` | `sensor_data` |
+| 相机深度图（PNG） | `/camera/rs/depth/image_raw/compressed` | `sensor_msgs/msg/CompressedImage` | `sensor_data` |
 | RealSense 深度图 | `/camera/rs/depth/image_raw/compressed` | `sensor_msgs/msg/CompressedImage` | `sensor_data` |
 | 相机参数 | `/camera/rs/color/camera_info`、`/camera/rs/depth/camera_info` | `sensor_msgs/msg/CameraInfo` | `sensor_data` |
 

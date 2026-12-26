@@ -331,17 +331,39 @@ ros2 topic echo /sensor/tashan/sensor_data
 
 | Topic | 类型 | 内容 |
 | --- | --- | --- |
-| `/camera/<name>/color/image_raw/compressed` | `sensor_msgs/msg/CompressedImage` | JPEG 模式的彩色图像 |
-| `/camera/<name>/color/h264` | `assembly_interfaces/msg/EncodedVideo` | H.264 模式的彩色视频 |
+| `/camera/<name>/color/h264` | `assembly_interfaces/msg/EncodedVideo` | USB 和 RealSense 彩色视频 |
 | `/camera/<name>/color/camera_info` | `sensor_msgs/msg/CameraInfo` | 彩色相机参数 |
-| `/camera/<name>/depth/image_raw/compressed` | `sensor_msgs/msg/CompressedImage` | 仅 RealSense，16 位单通道 PNG |
+| `/camera/<name>/depth/image_raw/compressed` | `sensor_msgs/msg/CompressedImage` | RealSense，`depth_transport: png`（默认） |
+| `/camera/<name>/depth/image_raw/compressedDepth` | `sensor_msgs/msg/CompressedImage` | RealSense，`depth_transport: rvl` |
 | `/camera/<name>/depth/camera_info` | `sensor_msgs/msg/CameraInfo` | 仅 RealSense，深度相机参数 |
 
 深度图单位为毫米，`0` 表示无效；深度图未对齐到彩色图。USB 的 `CameraInfo` 未标定。读取图像字节和流式传输的方法见 [FastAPI 接口](fastapi.md)。
 
+### RVL 深度图
+
+将 `cameras.<name>.depth_transport` 设为 `rvl`，重启相机后订阅 `compressedDepth`。每台相机只发布选中的一种深度编码。RVL 消息的 `format` 为 `16UC1; compressedDepth rvl`，每帧可独立解码。
+
+在相机电脑运行以下示例，每 5 秒对比同一批深度图的 RVL 和 PNG 平均字节数。`--png-compression` 对应相机的 `png_compression`。
+
+```bash
+python3 src/assembly_resources/examples/receive_rvl.py \
+  --topic /camera/rs/depth/image_raw/compressedDepth --png-compression 5 --show
+```
+
+`--show` 在图形桌面显示实时深度图，近处偏红，远处偏蓝，无效像素为黑色。用 `--max-depth-mm 1500` 设置显示范围上限（默认 1500 毫米）。按 Q 或 Esc 退出。省略 `--show` 时只输出统计信息。
+
+订阅回调中可直接读取毫米深度图和时间戳。
+
+```python
+from assembly_resources.video_codec import rvl
+
+depth_mm = rvl.decode(bytes(msg.data))  # uint16，形状为 (height, width)
+stamp = msg.header.stamp
+```
+
 ### H.264 彩色视频
 
-将相机的 `color_transport` 设置为 `h264` 后，彩色图像发布到 `/camera/<name>/color/h264`，不再发布彩色 JPEG 话题；深度话题不受影响。`video_bitrate` 设置目标码率，单位为 bit/s。编码需要 PyAV 和 libx264，图像宽高须为偶数。
+USB 和 RealSense 的彩色图像统一使用 H.264。`video_bitrate` 设置目标码率，单位为 bit/s。编码需要 PyAV 和 libx264，图像宽高须为偶数。
 
 消息类型为 `assembly_interfaces/msg/EncodedVideo`：
 
@@ -367,28 +389,19 @@ python3 receive_h264.py --topic /camera/rs/color/h264 --show
 
 `--show` 使用 OpenCV 显示图像，需要图形桌面；不加此参数时只解码并打印帧信息。可在示例的 `_receive` 中使用 BGR 图像 `frame`、`msg.header.stamp` 和 `msg.header.frame_id` 接入采集逻辑。
 
-#### 解码为 JPEG 话题
+#### 本地解码
 
-安装了 `assembly_resources` 的设备可运行解码节点：
-
-```bash
-ros2 run assembly_resources camera_h264_decoder --ros-args \
-  -p input_topic:=/camera/rs/color/h264 \
-  -p output_topic:=/camera/rs/color/decoded/compressed \
-  -p jpeg_quality:=80
-```
-
-输出类型为 `sensor_msgs/msg/CompressedImage`，保留输入的时间戳和 `frame_id`；`jpeg_quality` 范围为 1–100。相机电脑也可通过 `bash ./start.sh decoder:=true` 为已启用的 H.264 相机启动解码节点，默认关闭。
+`bash ./start.sh decoder:=true` 为已启用的相机发布 `/camera/<name>/color/decoded`。消息类型为 `sensor_msgs/msg/Image`，编码为 `bgr8`，保留输入时间戳和 `frame_id`。默认关闭。
 
 #### WebRTC 网页预览
 
-相机设置为 H.264 后，在相机电脑启动预览服务：
-
 ```bash
-bash ./start.sh webrtc:=true
+bash ./start.sh arms:=none webrtc:=true depth:=true
 ```
 
-浏览器访问 `http://相机电脑IP:8088/`，即可查看已启用的 H.264 彩色图像。服务默认关闭，监听地址和端口可在 `video.webrtc` 中设置；相机电脑需安装支持 H.264 转发的 `aiortc` 和 `aiohttp`。浏览器无需 ROS，网页不提供 ROS 时间戳，数据采集请使用 ROS 话题。
+浏览器访问 `http://相机电脑IP:8088/`。彩色图直接转发 H.264。RealSense 深度图支持 RVL 和 PNG，按需订阅并显示为伪彩色（0–1.5 米，近红远蓝，无效值为黑色）。采集毫米深度值请订阅 ROS 深度话题。
+
+`video.webrtc.enabled` 控制网页服务，`video.webrtc.depth` 控制深度预览，默认均关闭。`depth:=false` 可临时关闭深度预览，ROS 深度话题照常发布。监听地址和端口由 `video.webrtc.host` 和 `video.webrtc.port` 设置。相机电脑需安装 `aiortc>=1.15` 和 `aiohttp`。
 
 服务使用 HTTP 信令和 WebRTC UDP，未配置 STUN/TURN 和登录认证，适用于可直接互通的可信局域网。
 
