@@ -333,21 +333,20 @@ ros2 topic echo /sensor/tashan/sensor_data
 | --- | --- | --- |
 | `/camera/<name>/color/h264` | `assembly_interfaces/msg/EncodedVideo` | USB 和 RealSense 彩色视频 |
 | `/camera/<name>/color/camera_info` | `sensor_msgs/msg/CameraInfo` | 彩色相机参数 |
-| `/camera/<name>/depth/image_raw/compressed` | `sensor_msgs/msg/CompressedImage` | RealSense，`depth_transport: png`（默认） |
-| `/camera/<name>/depth/image_raw/compressedDepth` | `sensor_msgs/msg/CompressedImage` | RealSense，`depth_transport: rvl` |
+| `/camera/<name>/depth/image_raw/compressedDepth` | `sensor_msgs/msg/CompressedImage` | RealSense，RVL 无损深度 |
 | `/camera/<name>/depth/camera_info` | `sensor_msgs/msg/CameraInfo` | 仅 RealSense，深度相机参数 |
 
 深度图单位为毫米，`0` 表示无效；深度图未对齐到彩色图。USB 的 `CameraInfo` 未标定。读取图像字节和流式传输的方法见 [FastAPI 接口](fastapi.md)。
 
 ### RVL 深度图
 
-将 `cameras.<name>.depth_transport` 设为 `rvl`，重启相机后订阅 `compressedDepth`。每台相机只发布选中的一种深度编码。RVL 消息的 `format` 为 `16UC1; compressedDepth rvl`，每帧可独立解码。
+RVL 消息的 `format` 为 `16UC1; compressedDepth rvl`，每帧可独立解码。
 
-在相机电脑运行以下示例，每 5 秒对比同一批深度图的 RVL 和 PNG 平均字节数。`--png-compression` 对应相机的 `png_compression`。
+在相机电脑运行以下示例，每 5 秒输出接收帧率和平均每帧大小。
 
 ```bash
 python3 src/assembly_resources/examples/receive_rvl.py \
-  --topic /camera/rs/depth/image_raw/compressedDepth --png-compression 5 --show
+  --topic /camera/rs/depth/image_raw/compressedDepth --show
 ```
 
 `--show` 在图形桌面显示实时深度图，近处偏红，远处偏蓝，无效像素为黑色。用 `--max-depth-mm 1500` 设置显示范围上限（默认 1500 毫米）。按 Q 或 Esc 退出。省略 `--show` 时只输出统计信息。
@@ -399,7 +398,7 @@ python3 receive_h264.py --topic /camera/rs/color/h264 --show
 bash ./start.sh arms:=none webrtc:=true depth:=true
 ```
 
-浏览器访问 `http://相机电脑IP:8088/`。彩色图直接转发 H.264。RealSense 深度图支持 RVL 和 PNG，按需订阅并显示为伪彩色（0–1.5 米，近红远蓝，无效值为黑色）。采集毫米深度值请订阅 ROS 深度话题。
+浏览器访问 `http://相机电脑IP:8088/`。彩色图直接转发 H.264。RealSense 深度图使用 RVL，按需订阅并显示为伪彩色（0–1.5 米，近红远蓝，无效值为黑色）。采集毫米深度值请订阅 ROS 深度话题。
 
 `video.webrtc.enabled` 控制网页服务，`video.webrtc.depth` 控制深度预览，默认均关闭。`depth:=false` 可临时关闭深度预览，ROS 深度话题照常发布。监听地址和端口由 `video.webrtc.host` 和 `video.webrtc.port` 设置。相机电脑需安装 `aiortc>=1.15` 和 `aiohttp`。
 
