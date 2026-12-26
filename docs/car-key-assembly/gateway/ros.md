@@ -45,7 +45,7 @@ ros2 service call /arm_l/l/eef/execute assembly_interfaces/srv/Execute \
 | `enable`、`disable` | 无参数；上电使能、下使能 | Rokae、Realman |
 | `collision_recovery` | 无参数；恢复控制器状态，Realman 软件急停后也使用此命令恢复 | Rokae、Realman |
 | `move_absj` | `joints`：每点为实际轴数的关节角；可传多点，例如 `'[j1,...], [j1,...]'` | Rokae、Realman |
-| `move_absj_offset` | `joints`：7 个关节增量，读取当前位置后计算目标；此操作不是原子性的 | 仅七轴机械臂 |
+| `move_absj_offset` | `joints`：按实际轴数传一组关节增量（弧度），六轴臂也可在第 7 位补 0。读取当前位置后计算目标，非原子操作 | 六轴、七轴机械臂 |
 | `move_j` | `pose`：关节插补到笛卡尔位姿；可按 `move_absj` 格式传多点 | Rokae、Realman |
 | `move_l` | `pose`：一个直线运动终点 | Rokae、Realman |
 | `move_c` | `pose`：终点；`aux`：圆弧中间点 | Rokae、Realman |
