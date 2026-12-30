@@ -59,8 +59,7 @@ arms:
 
 rs 序列号可通过以下代码查询
 ```bash
-python3 -c "import pyrealsense2 as rs; ctx = rs.context(); [print(d.get_info(rs.camera_info.serial
-_number)) for d in ctx.query_devices()]"
+python3 -c "import pyrealsense2 as rs; ctx = rs.context(); [print(d.get_info(rs.camera_info.serial_number)) for d in ctx.query_devices()]"
 ```
 
 在工作空间根目录使用 `bash ./start.sh` 启动，或通过 `config:=/绝对路径/config.yaml` 指定其他配置文件。启动前确认设备连接和现场状态：EU 电机默认连接后自动使能并松开抱闸，吸盘也可能在启动后动作。

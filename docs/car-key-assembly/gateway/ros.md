@@ -120,7 +120,8 @@ ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
 | `set_eef_toolset`、`set_base_toolset` | 无参数；设置末端或基座工具坐标系 | Rokae |
 | `calibrate_force_sensor` | 无参数；力传感器标定 | Rokae |
 | `eef_open`、`eef_close` | 无参数；夹爪张开/闭合，或吸盘开始吸气/关闭 | 已配置且支持相应操作的末端 |
-| `gripper_move` | `trq=20`（`20..100`）、`position=0`（`0..1000`）、`speed=10`（`1..100`）；等待到位 | DH PGEA 夹爪 |
+| `set_gripper_speed` | `speed` 必填，整数 `1..100`，设置当前节点运行期间的默认夹爪速度 | ZX、IR EG2、DH PGEA |
+| `gripper_move` | `trq=20`（`20..100`）、`position=0`（`0..1000`）、`speed=10`（`1..100`）；等待到位 | DH PGEA、ZX 夹爪 |
 | `suction_jog` | 无参数；吸盘点动 | `suction`、`portable_suction` |
 
 吸盘的 `eef_close` 对 `suction` 是暂停吸气，对 `portable_suction` 是打开放气阀。
@@ -136,7 +137,18 @@ ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
     param_values: ['tool_1', '[0,0,0,0,0,0]', '[0,0,0.12,0,0,0]', '0.5']}"
 ```
 
-让 DH PGEA 夹爪以力度 `30`、速度 `50` 移动到位置 `500`：
+Realman 使用 ZX 两指夹爪时，在示教器启用 RM_ARM+ 并确认设备在线，在 `.config/assembly_resources.yaml` 对应机械臂下设置 `end_effector: zx`。位置 `0` 对应设备下限（闭合），`1000` 对应上限（张开）。高级控制要求固件支持 SDK 的 `rm_set_hand_force` 和 `rm_set_hand_speed`，力度和速度按百分比传入。
+
+ZX 的 `eef_close` 在到达闭合端或闭合移动后稳定停止时返回成功。中途停止时响应会给出停住的位置，实际抓取结果需现场确认。
+
+调用 `set_gripper_speed` 后，三种夹爪的 `eef_open`、`eef_close` 都使用该速度。ZX 和 DH PGEA 的 `gripper_move` 省略 `speed` 时也使用该速度。显式传给 `gripper_move` 的速度仅用于当次。默认值保存在当前资源节点内，重启后如需指定默认速度，请重新调用。
+
+```bash
+ros2 service call /arm_l/l/eef/execute assembly_interfaces/srv/Execute \
+  "{command: 'set_gripper_speed', param_keys: ['speed'], param_values: ['40']}"
+```
+
+让 DH PGEA 或 ZX 夹爪以力度 `30`、速度 `50` 移动到位置 `500`：
 
 ```bash
 ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
