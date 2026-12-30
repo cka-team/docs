@@ -33,7 +33,7 @@ ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
 
 下表列出 `<arm>/execute` 的 `command` 和 `param_keys`。未标明默认值的参数为必填。关节角为弧度；位姿 `pose`/`aux` 为 `[x,y,z,rx,ry,rz]`，前三项单位米、后三项弧度。数组通过字符串传入，如 `'[0.1,0.2,0.3,0,0,0]'`。
 
-`eef_open`、`eef_close`、`gripper_move` 和 `suction_jog` 也可以用 `<arm>/eef/execute` 调用，参数和返回值相同；原接口继续可用。两个入口的末端命令会依次执行。末端状态仍通过 `<arm>/get_state` 查询。实际并发能力还取决于设备和厂商 SDK。
+`eef_open`、`eef_close`、`gripper_move`、`hand_move` 和 `suction_jog` 也可以用 `<arm>/eef/execute` 调用，参数和返回值相同；原接口继续可用。两个入口的末端命令会依次执行。末端状态仍通过 `<arm>/get_state` 查询。实际并发能力还取决于设备和厂商 SDK。
 
 ```bash
 ros2 service call /arm_l/l/eef/execute assembly_interfaces/srv/Execute \
@@ -119,8 +119,9 @@ ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
 | `set_custome_toolset` | `ref`、`end` 必填，各为 6 项位姿（米/弧度）；`tool_name=tool_1`；`load_mass` 可选，单位 kg。命令拼写为 `custome` | Rokae |
 | `set_eef_toolset`、`set_base_toolset` | 无参数；设置末端或基座工具坐标系 | Rokae |
 | `calibrate_force_sensor` | 无参数；力传感器标定 | Rokae |
-| `eef_open`、`eef_close` | 无参数；夹爪张开/闭合，或吸盘开始吸气/关闭 | 已配置且支持相应操作的末端 |
+| `eef_open`、`eef_close` | 无参数；夹爪张开/闭合、灵巧手执行配置的手势，或吸盘开始吸气/关闭 | 已配置且支持相应操作的末端 |
 | `set_gripper_speed` | `speed` 必填，整数 `1..100`，设置当前节点运行期间的默认夹爪速度 | ZX、IR EG2、DH PGEA |
+| `hand_move` | `pose`（手势名）或 `position`（位置列表）二选一，可选 `speed`；等待到位 | ROHand |
 | `gripper_move` | `trq=20`（`20..100`）、`position=0`（`0..1000`）、`speed=10`（`1..100`）；等待到位 | DH PGEA、ZX 夹爪 |
 | `suction_jog` | 无参数；吸盘点动 | `suction`、`portable_suction` |
 
@@ -156,6 +157,35 @@ ros2 service call /arm_l/l/execute assembly_interfaces/srv/Execute \
     param_keys: ['trq', 'position', 'speed'], \
     param_values: ['30', '500', '50']}"
 ```
+
+##### OYHand 灵巧手
+
+关闭 RM_ARM+，将工具 RS485 设为 Modbus RTU 主站（115200）。在 `.config/assembly_resources.yaml` 对应机械臂下设置 `end_effector: rohand`，在文件顶层配置手势，保存后重启资源节点。
+
+```yaml
+end_effector:
+  rohand:
+    device: 2
+    eef_open: fist_open
+    eef_close: fist_close
+    pose:
+      pinch: [12000, 18000, 0, 0, 0, 60000]
+```
+
+`eef_open` 和 `eef_close` 可填手势名或位置列表。`pose` 中的同名手势覆盖内置预设。
+
+`hand_move` 用 `pose` 调用手势，或用 `position` 直接指定位置。以下示例分别使用统一速度和逐轴速度。
+
+```bash
+ros2 service call /arm_l/l/eef/execute assembly_interfaces/srv/Execute \
+  "{command: 'hand_move', param_keys: ['pose', 'speed'], param_values: ['pinch', '20']}"
+
+ros2 service call /arm_l/l/eef/execute assembly_interfaces/srv/Execute \
+  "{command: 'hand_move', param_keys: ['position', 'speed'], param_values: ['[12000,18000,0,0,0]', '[15,20,25,25,25]']}"
+```
+
+- `position` 依次为拇指弯曲、食指、中指、无名指、小指、拇指旋转（`0..65535`）。前五项缺项补零，省略第六项保持当前角度。改变拇指旋转角度前会先展开五指。
+- `speed` 为整数百分比（`0..100`），可填单值或按上述顺序填 5 个弯曲速度、6 个含旋转的速度。速度为 `0` 的轴须全程保持原位。省略时沿用设备速度。
 
 ### 停止
 
